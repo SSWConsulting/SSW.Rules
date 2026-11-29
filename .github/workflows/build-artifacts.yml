@@ -52,16 +52,6 @@ on:
         required: false
         default: ""
         description: "Algolia index name"
-      NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING:
-        type: string
-        required: false
-        default: ""
-        description: "Application Insights connection string (client-side)"
-      NEXT_PUBLIC_API_BASE_URL:
-        type: string
-        required: false
-        default: ""
-        description: "Public API base URL"
       GH_APP_INSTALLATION_ID:
         type: string
         required: false
@@ -526,10 +516,10 @@ jobs:
             NEXT_PUBLIC_GISCUS_REPO_ID=${{ vars.NEXT_PUBLIC_GISCUS_REPO_ID }}
             NEXT_PUBLIC_GISCUS_CATEGORY_ID=${{ vars.NEXT_PUBLIC_GISCUS_CATEGORY_ID }}
             NEXT_PUBLIC_GISCUS_THEME_URL=${{ vars.NEXT_PUBLIC_GISCUS_THEME_URL }}
-            NEXT_PUBLIC_API_BASE_URL=${{ inputs.NEXT_PUBLIC_API_BASE_URL }}
+            NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL }}
             NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH }}
             NEXT_PUBLIC_GTM_CONTAINER_ID=${{ inputs.NEXT_PUBLIC_GTM_CONTAINER_ID }}
-            NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ inputs.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
+            NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ vars.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
             GH_APP_ID=${{ inputs.GH_APP_ID }}
             GH_APP_PRIVATE_KEY=${{ env.GH_APP_PK_B64 }}
             GH_APP_INSTALLATION_ID=${{ inputs.GH_APP_INSTALLATION_ID }}

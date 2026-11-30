@@ -111,16 +111,19 @@ describe("giscus discussion numbers", () => {
   });
 
   // giscus hashes the term exactly as it was given. avoid-automation-bias had an uppercase GUID
-  // in frontmatter when its thread was created, so #11391 carries sha1 of the uppercase string.
-  it("matches a thread created from an uppercase guid", async () => {
-    const created = "67B27A09-5546-4AD9-9DCC-732CE63D7183";
+  // when #11391 was created and has been lowercased since, so its marker is sha1 of the uppercase
+  // string. Only the casing digest can resolve this: the title is the rule title and there is no
+  // "# <guid>" header, so a lookup that hashes only the lowercase GUID finds nothing.
+  it("matches a thread created from a guid that was uppercase at the time", async () => {
+    const createdAs = "67B27A09-5546-4AD9-9DCC-732CE63D7183";
     const current = "67b27a09-5546-4ad9-9dcc-732ce63d7183";
-    const body = `# ${created}\n\nDid you know that AI has the potential to make your work worse?\n\nhttps://www.ssw.com.au/rules/avoid-automation-bias/\n\n<!-- sha1: ${sha1(created)} -->`;
+    const body = `Did you know that AI has the potential to make your work worse?\n\nhttps://www.ssw.com.au/rules/avoid-automation-bias/\n\n<!-- sha1: ${sha1(createdAs)} -->`;
 
     global.fetch = jest.fn(async () =>
       discussionsPage([{ number: 11391, title: "Do you avoid Automation Bias? (aka AI Slop)", body, comments: { totalCount: 29 } }])
     ) as unknown as typeof fetch;
 
+    expect(sha1(createdAs)).not.toBe(sha1(current));
     await expect(getDiscussionNumberForGuid(current)).resolves.toBe(11391);
   });
 

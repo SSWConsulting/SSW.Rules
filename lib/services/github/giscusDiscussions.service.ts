@@ -90,8 +90,8 @@ function sha1(value: string): string {
  *
  * The body keys are only trusted inside the configured category. Chewing the Fat threads
  * are created by giscus from the same rule GUIDs, so with the category filter missing
- * (GitHub also ignores an empty `categoryId`) a rule page would inherit a 50-comment
- * Chewing the Fat conversation instead of its own thread.
+ * (GitHub also ignores an empty `categoryId`) a rule page would inherit the 56-comment
+ * Chewing the Fat thread #5241 instead of its own empty thread #13522.
  */
 function keysForDiscussion({ title, body }: { title: string; body: string | null }, options: { trustBody: boolean }): string[] {
   const trimmedTitle = title.trim();
@@ -213,16 +213,12 @@ export async function getDiscussionNumberForGuid(guid?: string | null): Promise<
 
   try {
     const index = await getCachedDiscussionCandidates();
-    const asGiven = guid.trim();
-    const normalised = asGiven.toLowerCase();
+    const normalised = guid.trim().toLowerCase();
 
-    const keys = [keyFor("title", normalised), keyFor("guid", normalised), keyFor("sha", sha1(normalised))];
-
-    // giscus hashes the term exactly as it was given, and rule GUIDs have been written in
-    // both cases, so a thread created from an uppercase GUID needs the second digest.
-    if (asGiven !== normalised) {
-      keys.push(keyFor("sha", sha1(asGiven)));
-    }
+    // giscus hashes the term exactly as it was given, and rule GUIDs have been written in both
+    // cases - avoid-automation-bias was uppercase when #11391 was created and has been
+    // lowercased since. A digest cannot be normalised after the fact, so look up both casings.
+    const keys = [keyFor("title", normalised), keyFor("guid", normalised), keyFor("sha", sha1(normalised)), keyFor("sha", sha1(normalised.toUpperCase()))];
 
     const found = keys.flatMap((key) => index[key] ?? []);
     if (!found.length) return null;

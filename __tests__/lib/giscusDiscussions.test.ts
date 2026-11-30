@@ -29,6 +29,7 @@ describe("giscus discussion numbers", () => {
   beforeEach(() => {
     process.env.NEXT_PUBLIC_GITHUB_ORG = "SSWConsulting";
     process.env.NEXT_PUBLIC_GISCUS_REPO_NAME = "SSW.Rules.Content";
+    process.env.NEXT_PUBLIC_GISCUS_CATEGORY_ID = "DIC_kwDODBr6bM4Cj4WB";
   });
   afterEach(() => {
     process.env = { ...savedEnv };
@@ -107,6 +108,38 @@ describe("giscus discussion numbers", () => {
     ) as unknown as typeof fetch;
 
     await expect(getDiscussionNumberForGuid("3-steps-to-a-pbi")).resolves.toBeNull();
+  });
+
+  // giscus hashes the term exactly as it was given. avoid-automation-bias had an uppercase GUID
+  // in frontmatter when its thread was created, so #11391 carries sha1 of the uppercase string.
+  it("matches a thread created from an uppercase guid", async () => {
+    const created = "67B27A09-5546-4AD9-9DCC-732CE63D7183";
+    const current = "67b27a09-5546-4ad9-9dcc-732ce63d7183";
+    const body = `# ${created}\n\nDid you know that AI has the potential to make your work worse?\n\nhttps://www.ssw.com.au/rules/avoid-automation-bias/\n\n<!-- sha1: ${sha1(created)} -->`;
+
+    global.fetch = jest.fn(async () =>
+      discussionsPage([{ number: 11391, title: "Do you avoid Automation Bias? (aka AI Slop)", body, comments: { totalCount: 29 } }])
+    ) as unknown as typeof fetch;
+
+    await expect(getDiscussionNumberForGuid(current)).resolves.toBe(11391);
+  });
+
+  // Chewing the Fat threads are created by giscus from the same rule GUIDs, so if the category
+  // filter is ever missing the body keys must not be trusted, or a rule page inherits #5241.
+  it("ignores body keys when no category is configured, so a rule cannot inherit another category's thread", async () => {
+    delete process.env.NEXT_PUBLIC_GISCUS_CATEGORY_ID;
+    const guid = "864742c9-9c2a-4e8b-b4ee-96d3ac761575";
+    const body = `Let's talk about [this rule](https://www.ssw.com.au/rules/turning-complaints-into-wins)\n\n<!-- sha1: ${sha1(guid)} -->`;
+
+    global.fetch = jest.fn(async () =>
+      discussionsPage([
+        { number: 5241, title: "Turning complaints into wins - Chewing the Fat", body, comments: { totalCount: 56 } },
+        { number: 13522, title: guid, body: null, comments: { totalCount: 0 } },
+      ])
+    ) as unknown as typeof fetch;
+
+    // The GUID-titled thread still resolves; the 56-comment Chewing the Fat thread is out of reach.
+    await expect(getDiscussionNumberForGuid(guid)).resolves.toBe(13522);
   });
 
   // Keep this test last: after a failure, the service does not call GitHub for some minutes

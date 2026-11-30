@@ -66,24 +66,42 @@ interface DiscussionCandidate {
   comments: number;
 }
 
+type CandidateIndex = Record<string, DiscussionCandidate[]>;
+
+type KeyKind = "title" | "guid" | "sha";
+
+/** Keys are written and read through here, so both sides can never drift apart. */
+function keyFor(kind: KeyKind, value: string): string {
+  return `${kind}:${value}`;
+}
+
+function sha1(value: string): string {
+  return createHash("sha1").update(value).digest("hex");
+}
+
 /**
- * Every key one discussion should be findable by, most durable first.
+ * Every key one discussion should be findable by.
  *
  * The title alone is not enough: a thread created with the rule GUID has been renamed to
  * the human-readable rule title by hand at least nine times, which silently orphaned 177
  * comments because this map only looked at titles. The body keeps the term giscus was
  * given - both as a `# <guid>` header and as a `sha1(guid)` marker - and neither changes
  * when someone edits the title.
+ *
+ * The body keys are only trusted inside the configured category. Chewing the Fat threads
+ * are created by giscus from the same rule GUIDs, so with the category filter missing
+ * (GitHub also ignores an empty `categoryId`) a rule page would inherit a 50-comment
+ * Chewing the Fat conversation instead of its own thread.
  */
-function keysForDiscussion({ title, body }: { title: string; body: string | null }): string[] {
-  const keys: string[] = [];
+function keysForDiscussion({ title, body }: { title: string; body: string | null }, options: { trustBody: boolean }): string[] {
   const trimmedTitle = title.trim();
   const lowerTitle = trimmedTitle.toLowerCase();
+  const keys = [keyFor("title", lowerTitle)];
 
-  keys.push(`title:${lowerTitle}`);
+  if (!options.trustBody) return keys;
 
   if (GUID_PATTERN.exec(lowerTitle)?.[0] === lowerTitle) {
-    keys.push(`guid:${lowerTitle}`);
+    keys.push(keyFor("guid", lowerTitle));
   }
 
   if (body) {
@@ -91,25 +109,19 @@ function keysForDiscussion({ title, body }: { title: string; body: string | null
     const header = firstLine.trim().replace(/^#\s*/, "").trim().toLowerCase();
 
     if (GUID_PATTERN.exec(header)?.[0] === header) {
-      keys.push(`guid:${header}`);
+      keys.push(keyFor("guid", header));
     }
 
     const marker = SHA1_MARKER_PATTERN.exec(body)?.[1];
     if (marker) {
-      keys.push(`sha:${marker.toLowerCase()}`);
+      keys.push(keyFor("sha", marker.toLowerCase()));
     }
   }
 
   return keys;
 }
 
-function sha1(value: string): string {
-  return createHash("sha1").update(value).digest("hex");
-}
-
-type DiscussionNumberMap = Record<string, DiscussionCandidate[]>;
-
-async function fetchDiscussionNumbersByGuid(): Promise<DiscussionNumberMap> {
+async function fetchDiscussionCandidates(): Promise<CandidateIndex> {
   const org = process.env.NEXT_PUBLIC_GITHUB_ORG;
   // Must be the same repo the widget points at (components/Discussion.tsx), since a
   // discussion number only means anything within one repo. Deliberately does not honour
@@ -127,7 +139,7 @@ async function fetchDiscussionNumbersByGuid(): Promise<DiscussionNumberMap> {
   // discussions. Callers pick the busiest one, falling back to the lowest number (the
   // original) when comment counts tie, so a rule never maps to an empty duplicate that
   // shadows its real conversation.
-  const candidates: DiscussionNumberMap = {};
+  const candidates: CandidateIndex = {};
   let cursor: string | null = null;
 
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -162,7 +174,7 @@ async function fetchDiscussionNumbersByGuid(): Promise<DiscussionNumberMap> {
 
       const candidate: DiscussionCandidate = { number: node.number, comments: node.comments?.totalCount ?? 0 };
 
-      for (const key of keysForDiscussion(node)) {
+      for (const key of keysForDiscussion(node, { trustBody: Boolean(categoryId) })) {
         const existing = candidates[key] ?? [];
         if (!existing.some((entry) => entry.number === candidate.number)) {
           existing.push(candidate);
@@ -182,7 +194,7 @@ async function fetchDiscussionNumbersByGuid(): Promise<DiscussionNumberMap> {
 // after that time. Each rule page calls it, and a rule page must stay static until its rule changes.
 // The numbers are read again in each build, and when the Tina webhook revalidates a rule page: that render
 // does not use a cache entry that is older than the revalidation.
-export const getCachedDiscussionNumbersByGuid = unstable_cache(fetchDiscussionNumbersByGuid, ["giscus-discussion-numbers"], {
+const getCachedDiscussionCandidates = unstable_cache(fetchDiscussionCandidates, ["giscus-discussion-numbers"], {
   tags: ["giscus-discussion-numbers"],
 });
 
@@ -200,11 +212,19 @@ export async function getDiscussionNumberForGuid(guid?: string | null): Promise<
   if (!guid || Date.now() - lastFailureAt < RETRY_AFTER_MS) return null;
 
   try {
-    const byKey = await getCachedDiscussionNumbersByGuid();
-    const normalised = guid.trim().toLowerCase();
+    const index = await getCachedDiscussionCandidates();
+    const asGiven = guid.trim();
+    const normalised = asGiven.toLowerCase();
 
-    const found = [...(byKey[`title:${normalised}`] ?? []), ...(byKey[`guid:${normalised}`] ?? []), ...(byKey[`sha:${sha1(normalised)}`] ?? [])];
+    const keys = [keyFor("title", normalised), keyFor("guid", normalised), keyFor("sha", sha1(normalised))];
 
+    // giscus hashes the term exactly as it was given, and rule GUIDs have been written in
+    // both cases, so a thread created from an uppercase GUID needs the second digest.
+    if (asGiven !== normalised) {
+      keys.push(keyFor("sha", sha1(asGiven)));
+    }
+
+    const found = keys.flatMap((key) => index[key] ?? []);
     if (!found.length) return null;
 
     const unique = [...new Map(found.map((candidate) => [candidate.number, candidate])).values()];

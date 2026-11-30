@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { unstable_cache } from "next/cache";
 import { getGitHubAppToken } from "./github.utils";
 
@@ -6,6 +7,11 @@ const PAGE_SIZE = 100;
 // Safety stop so a pagination bug can never loop forever. 100 pages = 10,000 discussions.
 const MAX_PAGES = 100;
 
+const GUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
+// giscus stamps this into the discussion body when it creates a thread, and its own strict
+// mapping searches for it. The marker survives a title change, so it cannot be renamed away.
+const SHA1_MARKER_PATTERN = /<!--\s*sha1:\s*([0-9a-f]{40})\s*-->/i;
+
 /**
  * giscus normally resolves a rule to its discussion with `mapping="specific"`, which
  * *searches* for a discussion titled with the rule GUID. When GitHub's discussion
@@ -13,7 +19,7 @@ const MAX_PAGES = 100;
  * every rule renders an empty comment box - see SSW.Rules#2765.
  *
  * The `discussions` connection used here is not search-backed, so it keeps working.
- * We build a GUID -> discussion number map from it and let giscus map by number.
+ * We build a rule -> discussion number map from it and let giscus map by number.
  */
 const GET_DISCUSSION_NUMBERS_QUERY = `
   query GetGiscusDiscussionNumbers($owner: String!, $name: String!, $categoryId: ID, $cursor: String) {
@@ -26,6 +32,7 @@ const GET_DISCUSSION_NUMBERS_QUERY = `
         nodes {
           number
           title
+          body
           comments {
             totalCount
           }
@@ -38,6 +45,7 @@ const GET_DISCUSSION_NUMBERS_QUERY = `
 interface DiscussionNumberNode {
   number: number;
   title: string;
+  body: string | null;
   comments: { totalCount: number };
 }
 
@@ -53,7 +61,55 @@ interface DiscussionNumbersResponse {
   errors?: { message: string }[];
 }
 
-async function fetchDiscussionNumbersByGuid(): Promise<Record<string, number>> {
+interface DiscussionCandidate {
+  number: number;
+  comments: number;
+}
+
+/**
+ * Every key one discussion should be findable by, most durable first.
+ *
+ * The title alone is not enough: a thread created with the rule GUID has been renamed to
+ * the human-readable rule title by hand at least nine times, which silently orphaned 177
+ * comments because this map only looked at titles. The body keeps the term giscus was
+ * given - both as a `# <guid>` header and as a `sha1(guid)` marker - and neither changes
+ * when someone edits the title.
+ */
+function keysForDiscussion({ title, body }: { title: string; body: string | null }): string[] {
+  const keys: string[] = [];
+  const trimmedTitle = title.trim();
+  const lowerTitle = trimmedTitle.toLowerCase();
+
+  keys.push(`title:${lowerTitle}`);
+
+  if (GUID_PATTERN.exec(lowerTitle)?.[0] === lowerTitle) {
+    keys.push(`guid:${lowerTitle}`);
+  }
+
+  if (body) {
+    const [firstLine = ""] = body.split("\n");
+    const header = firstLine.trim().replace(/^#\s*/, "").trim().toLowerCase();
+
+    if (GUID_PATTERN.exec(header)?.[0] === header) {
+      keys.push(`guid:${header}`);
+    }
+
+    const marker = SHA1_MARKER_PATTERN.exec(body)?.[1];
+    if (marker) {
+      keys.push(`sha:${marker.toLowerCase()}`);
+    }
+  }
+
+  return keys;
+}
+
+function sha1(value: string): string {
+  return createHash("sha1").update(value).digest("hex");
+}
+
+type DiscussionNumberMap = Record<string, DiscussionCandidate[]>;
+
+async function fetchDiscussionNumbersByGuid(): Promise<DiscussionNumberMap> {
   const org = process.env.NEXT_PUBLIC_GITHUB_ORG;
   // Must be the same repo the widget points at (components/Discussion.tsx), since a
   // discussion number only means anything within one repo. Deliberately does not honour
@@ -67,10 +123,11 @@ async function fetchDiscussionNumbersByGuid(): Promise<Record<string, number>> {
 
   const token = await getGitHubAppToken();
   // While discussion search was down, giscus could not find existing discussions and
-  // created empty duplicates under the same GUID. Keep the busiest one, falling back
-  // to the lowest number (the original) when comment counts tie, so a rule never maps
-  // to an empty duplicate that shadows its real conversation.
-  const best: Record<string, { number: number; comments: number }> = {};
+  // created empty duplicates under the same GUID, so one key can point at several
+  // discussions. Callers pick the busiest one, falling back to the lowest number (the
+  // original) when comment counts tie, so a rule never maps to an empty duplicate that
+  // shadows its real conversation.
+  const candidates: DiscussionNumberMap = {};
   let cursor: string | null = null;
 
   for (let page = 0; page < MAX_PAGES; page++) {
@@ -101,15 +158,16 @@ async function fetchDiscussionNumbersByGuid(): Promise<Record<string, number>> {
     if (!connection) break;
 
     for (const node of connection.nodes ?? []) {
-      // giscus titles each discussion with the rule GUID.
-      const guid = node?.title.trim().toLowerCase();
-      if (!node || !guid) continue;
+      if (!node) continue;
 
-      const comments = node.comments?.totalCount ?? 0;
-      const incumbent = best[guid];
+      const candidate: DiscussionCandidate = { number: node.number, comments: node.comments?.totalCount ?? 0 };
 
-      if (!incumbent || comments > incumbent.comments || (comments === incumbent.comments && node.number < incumbent.number)) {
-        best[guid] = { number: node.number, comments };
+      for (const key of keysForDiscussion(node)) {
+        const existing = candidates[key] ?? [];
+        if (!existing.some((entry) => entry.number === candidate.number)) {
+          existing.push(candidate);
+        }
+        candidates[key] = existing;
       }
     }
 
@@ -117,7 +175,7 @@ async function fetchDiscussionNumbersByGuid(): Promise<Record<string, number>> {
     cursor = connection.pageInfo.endCursor;
   }
 
-  return Object.fromEntries(Object.entries(best).map(([guid, { number }]) => [guid, number]));
+  return candidates;
 }
 
 // No `revalidate`: Next.js copies a number to each page that calls this function and renders the page again
@@ -142,8 +200,19 @@ export async function getDiscussionNumberForGuid(guid?: string | null): Promise<
   if (!guid || Date.now() - lastFailureAt < RETRY_AFTER_MS) return null;
 
   try {
-    const byGuid = await getCachedDiscussionNumbersByGuid();
-    return byGuid[guid.trim().toLowerCase()] ?? null;
+    const byKey = await getCachedDiscussionNumbersByGuid();
+    const normalised = guid.trim().toLowerCase();
+
+    const found = [...(byKey[`title:${normalised}`] ?? []), ...(byKey[`guid:${normalised}`] ?? []), ...(byKey[`sha:${sha1(normalised)}`] ?? [])];
+
+    if (!found.length) return null;
+
+    const unique = [...new Map(found.map((candidate) => [candidate.number, candidate])).values()];
+    const best = unique.reduce((incumbent, candidate) =>
+      candidate.comments > incumbent.comments || (candidate.comments === incumbent.comments && candidate.number < incumbent.number) ? candidate : incumbent
+    );
+
+    return best.number;
   } catch (error) {
     lastFailureAt = Date.now();
     console.warn(`[giscusDiscussions] Could not resolve a discussion number for guid="${guid}":`, error);

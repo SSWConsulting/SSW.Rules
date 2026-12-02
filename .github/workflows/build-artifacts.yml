@@ -514,7 +514,7 @@ jobs:
           secrets: |
             TINA_TOKEN=${{ secrets.TINA_TOKEN }}
             TINA_SEARCH_TOKEN=${{ secrets.TINA_SEARCH_TOKEN }}
-            GH_APP_PRIVATE_KEY=${{ secrets.GH_APP_PRIVATE_KEY }}
+            "GH_APP_PRIVATE_KEY=${{ secrets.GH_APP_PRIVATE_KEY }}"
           # CACHE COMPLETELY DISABLED
           no-cache: true
           # Clean up intermediate containers after build

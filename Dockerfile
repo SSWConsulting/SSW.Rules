@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1
 # -----------------------------------------
 # Base image
 # -----------------------------------------
@@ -38,10 +39,7 @@
     ARG BUILD_DATE
     ARG COMMIT_HASH
     
-    # Public and secret build arguments
-    ARG TINA_TOKEN
-    ARG TINA_SEARCH_TOKEN
-    ARG TINA_WEBHOOK_SECRET
+    # Public build arguments. Secrets come in as secret mounts on the build step, so no layer or build record keeps them.
     ARG NEXT_PUBLIC_TINA_CLIENT_ID
     ARG NEXT_PUBLIC_TINA_BRANCH
     ARG NEXT_PUBLIC_ALGOLIA_APP_ID
@@ -57,7 +55,6 @@
     ARG NEXT_PUBLIC_GTM_CONTAINER_ID
     ARG NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING
     ARG GH_APP_ID
-    ARG GH_APP_PRIVATE_KEY
     ARG GH_APP_INSTALLATION_ID
 
     # Build info environment variables (kept as before)
@@ -66,9 +63,6 @@
         DEPLOYMENT_URL=$DEPLOYMENT_URL \
         BUILD_DATE=$BUILD_DATE \
         COMMIT_HASH=$COMMIT_HASH \
-        TINA_TOKEN=$TINA_TOKEN \
-        TINA_SEARCH_TOKEN=$TINA_SEARCH_TOKEN \
-        TINA_WEBHOOK_SECRET=$TINA_WEBHOOK_SECRET \
         NEXT_PUBLIC_TINA_CLIENT_ID=$NEXT_PUBLIC_TINA_CLIENT_ID \
         NEXT_PUBLIC_TINA_BRANCH=$NEXT_PUBLIC_TINA_BRANCH \
         NEXT_PUBLIC_ALGOLIA_APP_ID=$NEXT_PUBLIC_ALGOLIA_APP_ID \
@@ -84,12 +78,14 @@
         NEXT_PUBLIC_GTM_CONTAINER_ID=$NEXT_PUBLIC_GTM_CONTAINER_ID \
         NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=$NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING \
         GH_APP_ID=$GH_APP_ID \
-        GH_APP_PRIVATE_KEY=$GH_APP_PRIVATE_KEY \
         GH_APP_INSTALLATION_ID=$GH_APP_INSTALLATION_ID \
         NEXT_TELEMETRY_DISABLED=1
     
     # Build the Next.js application
-    RUN if [ -f yarn.lock ]; then yarn build; \
+    RUN --mount=type=secret,id=TINA_TOKEN,env=TINA_TOKEN,required=true \
+        --mount=type=secret,id=TINA_SEARCH_TOKEN,env=TINA_SEARCH_TOKEN \
+        --mount=type=secret,id=GH_APP_PRIVATE_KEY,env=GH_APP_PRIVATE_KEY,required=true \
+        if [ -f yarn.lock ]; then yarn build; \
         elif [ -f pnpm-lock.yaml ]; then corepack enable pnpm && pnpm run build; \
         else npm run build; fi
     

@@ -68,8 +68,6 @@ on:
         required: true
       TINA_SEARCH_TOKEN:
         required: false
-      TINA_WEBHOOK_SECRET:
-        required: true
       ALGOLIA_ADMIN_KEY:
         required: false
       GH_APP_PRIVATE_KEY:
@@ -477,12 +475,6 @@ jobs:
           AVAILABLE=$(df -h / | awk 'NR==2 {print $4}' || echo "unknown")
           echo "Available disk space: $AVAILABLE"
 
-      - name: Encode GH_APP_PRIVATE_KEY for Docker build
-        env:
-          GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
-        run: |
-          echo "GH_APP_PK_B64=$(echo "$GH_APP_PRIVATE_KEY" | base64 -w 0)" >> $GITHUB_ENV
-
       - name: Record build start time
         run: |
           echo "BUILD_START_TIME=$(date +%s)" >> $GITHUB_ENV
@@ -503,9 +495,6 @@ jobs:
             DEPLOYMENT_URL=${{ env.DEPLOYMENT_URL }}
             BUILD_DATE=${{ env.BUILD_DATE }}
             COMMIT_HASH=${{ env.COMMIT_HASH }}
-            TINA_TOKEN=${{ secrets.TINA_TOKEN }}
-            TINA_SEARCH_TOKEN=${{ secrets.TINA_SEARCH_TOKEN }}
-            TINA_WEBHOOK_SECRET=${{ secrets.TINA_WEBHOOK_SECRET }}
             NEXT_PUBLIC_TINA_CLIENT_ID=${{ inputs.NEXT_PUBLIC_TINA_CLIENT_ID }}
             NEXT_PUBLIC_ALGOLIA_APP_ID=${{ inputs.NEXT_PUBLIC_ALGOLIA_APP_ID }}
             NEXT_PUBLIC_ALGOLIA_INDEX_NAME=${{ inputs.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
@@ -521,8 +510,11 @@ jobs:
             NEXT_PUBLIC_GTM_CONTAINER_ID=${{ inputs.NEXT_PUBLIC_GTM_CONTAINER_ID }}
             NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ vars.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
             GH_APP_ID=${{ inputs.GH_APP_ID }}
-            GH_APP_PRIVATE_KEY=${{ env.GH_APP_PK_B64 }}
             GH_APP_INSTALLATION_ID=${{ inputs.GH_APP_INSTALLATION_ID }}
+          secrets: |
+            TINA_TOKEN=${{ secrets.TINA_TOKEN }}
+            TINA_SEARCH_TOKEN=${{ secrets.TINA_SEARCH_TOKEN }}
+            "GH_APP_PRIVATE_KEY=${{ secrets.GH_APP_PRIVATE_KEY }}"
           # CACHE COMPLETELY DISABLED
           no-cache: true
           # Clean up intermediate containers after build

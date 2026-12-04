@@ -105,8 +105,18 @@ async function queryLatestRules(size: number, sortOption: LatestSort, includeBod
 async function fetchLatestRulesData(size: number = 5, sortOption: LatestSort = "lastUpdated", includeBody: boolean = false) {
   if (sortOption === "created") return queryLatestRules(size, "created", includeBody);
 
-  const [byUpdated, byCreated] = await Promise.all([queryLatestRules(size, "lastUpdated", includeBody), queryLatestRules(size, "created", includeBody)]);
-  return mergeNewestFirst(byUpdated, byCreated, (rule: any) => rule.id, size);
+  const [byUpdated, byCreated] = await Promise.allSettled([queryLatestRules(size, "lastUpdated", includeBody), queryLatestRules(size, "created", includeBody)]);
+  if (byUpdated.status === "rejected" && byCreated.status === "rejected") throw byUpdated.reason;
+  // One list beats failing the page, though it stays cached until the latest-rules tag is revalidated
+  if (byUpdated.status === "rejected") console.error("Failed to fetch latest rules by lastUpdated, showing them by created only:", byUpdated.reason);
+  if (byCreated.status === "rejected") console.error("Failed to fetch latest rules by created, showing them by lastUpdated only:", byCreated.reason);
+
+  return mergeNewestFirst(
+    byUpdated.status === "fulfilled" ? byUpdated.value : [],
+    byCreated.status === "fulfilled" ? byCreated.value : [],
+    (rule: any) => rule.id,
+    size
+  );
 }
 
 export async function fetchLatestRules(size: number = 5, sortOption: LatestSort = "lastUpdated", includeBody: boolean = false) {

@@ -115,4 +115,32 @@ describe("latest rules", () => {
     expect(rules.map((r: { id: string }) => r.id)).toEqual(["git", "edited"]);
     expect(latestRulesQuery).toHaveBeenCalledTimes(1);
   });
+
+  it("falls back to the lastUpdated list when the created query fails", async () => {
+    latestRulesQuery.mockImplementation(({ sortOption }: { sortOption: string }) =>
+      sortOption === "created" ? Promise.reject(new Error("Internal resolver error")) : Promise.resolve(connection(edited, older))
+    );
+
+    const rules = await fetchLatestRules(3, "lastUpdated");
+
+    expect(rules.map((r: { id: string }) => r.id)).toEqual(["edited", "older"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("by created"), expect.any(Error));
+  });
+
+  it("falls back to the created list when the lastUpdated query fails", async () => {
+    latestRulesQuery.mockImplementation(({ sortOption }: { sortOption: string }) =>
+      sortOption === "created" ? Promise.resolve(connection(mergedThroughGit, edited)) : Promise.reject(new Error("Internal resolver error"))
+    );
+
+    const rules = await fetchLatestRules(3, "lastUpdated");
+
+    expect(rules.map((r: { id: string }) => r.id)).toEqual(["git", "edited"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("by lastUpdated"), expect.any(Error));
+  });
+
+  it("fails when both latest rules queries fail", async () => {
+    latestRulesQuery.mockRejectedValue(new Error("Internal resolver error"));
+
+    await expect(fetchLatestRules(3, "lastUpdated")).rejects.toThrow("Internal resolver error");
+  });
 });

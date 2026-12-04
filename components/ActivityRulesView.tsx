@@ -35,7 +35,7 @@ function sortRules(rules: ActivityRule[], sortKey: SortKey): ActivityRule[] {
       case "mostLiked":
         return (b.thumbsUp ?? 0) - (a.thumbsUp ?? 0) || a.title.localeCompare(b.title);
       case "latestRules":
-        return 0; // pre-sorted newest first by fetchActivityLatestRules
+        return 0; // pre-sorted by TinaCMS (created desc)
     }
   });
 }

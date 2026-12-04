@@ -90,12 +90,13 @@ describe("latest rules", () => {
       Promise.resolve(sortOption === "created" ? connection(mergedThroughGit, edited) : connection(edited, older))
     );
 
-  it("ranks a rule with no lastUpdated by its created date on the homepage", async () => {
-    bySort(activityLatestRulesQuery);
+  it("lists the homepage latest rules in Tina's created order with one query", async () => {
+    activityLatestRulesQuery.mockResolvedValue(connection(mergedThroughGit, edited));
 
     const rules = await fetchActivityLatestRules(2);
 
     expect(rules.map((r) => r.guid)).toEqual(["git", "edited"]);
+    expect(activityLatestRulesQuery).toHaveBeenCalledTimes(1);
   });
 
   it("ranks a rule with no lastUpdated by its created date in the latest rules list", async () => {

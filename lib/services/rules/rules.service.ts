@@ -37,41 +37,34 @@ function mergeNewestFirst<T extends { lastUpdated?: string | null; created?: str
   return [...unique.values()].sort((a, b) => time(b) - time(a)).slice(0, size);
 }
 
-async function queryActivityRules(size: number, sortOption: LatestSort): Promise<ActivityRule[]> {
-  const res = await withTinaRetry(`activityLatestRulesQuery sort=${sortOption}`, (attempt) =>
-    client.queries.activityLatestRulesQuery({ size, sortOption }, tinaRetryOptions(attempt))
-  );
-
-  const rules = res?.data?.ruleConnection?.edges?.filter((edge: any) => edge?.node?.guid).map((edge: any) => edge.node) || [];
-
-  return rules.map(
-    (r: any): ActivityRule => ({
-      guid: r.guid,
-      title: r.title,
-      uri: r.uri,
-      lastCommentAt: "",
-      commentCount: 0,
-      authors: r.authors?.map((a: any) => a.title).filter(Boolean) || [],
-      created: r.created || null,
-      createdBy: r.createdBy || null,
-      lastUpdated: r.lastUpdated || null,
-      lastUpdatedBy: r.lastUpdatedBy || null,
-      descriptionPreview: extractBodyPreview(r.body),
-      categories: (r.categories || [])
-        .map((c: any) => c?.category)
-        .filter((c: any) => c?.title && c?.uri)
-        .map((c: any) => ({ title: c.title, uri: c.uri })),
-      thumbsUp: 0,
-      thumbsDown: 0,
-      discussionUrl: "",
-    })
-  );
-}
-
 async function fetchActivityLatestRulesData(size: number = 200): Promise<ActivityRule[]> {
   try {
-    const [byUpdated, byCreated] = await Promise.all([queryActivityRules(size, "lastUpdated"), queryActivityRules(size, "created")]);
-    return mergeNewestFirst(byUpdated, byCreated, (rule) => rule.guid, size);
+    const res = await withTinaRetry("activityLatestRulesQuery", (attempt) => client.queries.activityLatestRulesQuery({ size }, tinaRetryOptions(attempt)));
+
+    const rules = res?.data?.ruleConnection?.edges?.filter((edge: any) => edge?.node?.guid).map((edge: any) => edge.node) || [];
+
+    return rules.map(
+      (r: any): ActivityRule => ({
+        guid: r.guid,
+        title: r.title,
+        uri: r.uri,
+        lastCommentAt: "",
+        commentCount: 0,
+        authors: r.authors?.map((a: any) => a.title).filter(Boolean) || [],
+        created: r.created || null,
+        createdBy: r.createdBy || null,
+        lastUpdated: r.lastUpdated || null,
+        lastUpdatedBy: r.lastUpdatedBy || null,
+        descriptionPreview: extractBodyPreview(r.body),
+        categories: (r.categories || [])
+          .map((c: any) => c?.category)
+          .filter((c: any) => c?.title && c?.uri)
+          .map((c: any) => ({ title: c.title, uri: c.uri })),
+        thumbsUp: 0,
+        thumbsDown: 0,
+        discussionUrl: "",
+      })
+    );
   } catch (error) {
     console.error("Failed to fetch activity latest rules:", error);
     return [];

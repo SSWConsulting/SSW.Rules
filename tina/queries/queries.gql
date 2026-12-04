@@ -1,5 +1,5 @@
-query activityLatestRulesQuery($size: Float) {
-  ruleConnection(last: $size, sort: "lastUpdated") {
+query activityLatestRulesQuery($size: Float, $sortOption: String) {
+  ruleConnection(last: $size, sort: $sortOption) {
     edges {
       node {
         guid

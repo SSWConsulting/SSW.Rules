@@ -2,16 +2,24 @@
  * @jest-environment node
  */
 const request = jest.fn();
+const activityLatestRulesQuery = jest.fn();
+const latestRulesQuery = jest.fn();
 
 jest.mock("next/cache", () => ({ unstable_cache: (fn: unknown) => fn }));
 // The factory runs before the mock above is initialized, so it reads it only when a request is sent
 jest.mock("@/tina/__generated__/client", () => ({
   __esModule: true,
-  default: { request: (...args: unknown[]) => request(...args), queries: {} },
+  default: {
+    request: (...args: unknown[]) => request(...args),
+    queries: {
+      activityLatestRulesQuery: (...args: unknown[]) => activityLatestRulesQuery(...args),
+      latestRulesQuery: (...args: unknown[]) => latestRulesQuery(...args),
+    },
+  },
 }));
 jest.mock("@/tina/__generated__/types", () => ({ CategoryRuleCountsQueryDocument: "query categoryRuleCountsQuery" }));
 
-import { fetchCategoryRuleCounts, fetchRuleCount } from "@/lib/services/rules/rules.service";
+import { fetchActivityLatestRules, fetchCategoryRuleCounts, fetchLatestRules, fetchRuleCount } from "@/lib/services/rules/rules.service";
 
 const THROTTLED = "Error retrieving data from DynamoDB: Throughput exceeds the current capacity of your table or index.";
 
@@ -68,5 +76,42 @@ describe("category rule counts", () => {
       expect.objectContaining({ message: expect.stringContaining("Internal resolver error") })
     );
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("latest rules", () => {
+  // A rule merged through Git has no lastUpdated, so only the created sort returns it
+  const edited = { id: "edited", guid: "edited", uri: "edited", created: "2026-01-01T00:00:00.000Z", lastUpdated: "2026-12-02T00:00:00.000Z" };
+  const mergedThroughGit = { id: "git", guid: "git", uri: "git", created: "2026-12-03T00:00:00.000Z", lastUpdated: null };
+  const older = { id: "older", guid: "older", uri: "older", created: "2026-11-01T00:00:00.000Z", lastUpdated: "2026-11-02T00:00:00.000Z" };
+  const connection = (...nodes: object[]) => ({ data: { ruleConnection: { edges: nodes.map((node) => ({ node })) } } });
+  const bySort = (query: jest.Mock) =>
+    query.mockImplementation(({ sortOption }: { sortOption: string }) =>
+      Promise.resolve(sortOption === "created" ? connection(mergedThroughGit, edited) : connection(edited, older))
+    );
+
+  it("ranks a rule with no lastUpdated by its created date on the homepage", async () => {
+    bySort(activityLatestRulesQuery);
+
+    const rules = await fetchActivityLatestRules(2);
+
+    expect(rules.map((r) => r.guid)).toEqual(["git", "edited"]);
+  });
+
+  it("ranks a rule with no lastUpdated by its created date in the latest rules list", async () => {
+    bySort(latestRulesQuery);
+
+    const rules = await fetchLatestRules(3, "lastUpdated");
+
+    expect(rules.map((r: { id: string }) => r.id)).toEqual(["git", "edited", "older"]);
+  });
+
+  it("keeps the created sort to one query", async () => {
+    bySort(latestRulesQuery);
+
+    const rules = await fetchLatestRules(2, "created");
+
+    expect(rules.map((r: { id: string }) => r.id)).toEqual(["git", "edited"]);
+    expect(latestRulesQuery).toHaveBeenCalledTimes(1);
   });
 });

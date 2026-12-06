@@ -44,9 +44,11 @@ function metricAnimProps(
 }
 
 export default function RuleActivityCard({ rule, rank, animatingMetric, animationEpoch = 0, activeSort }: RuleActivityCardProps) {
-  const publishDate = formatDate(rule.lastUpdated ?? rule.created);
+  // The Latest Rules tab is ordered by creation date, so it shows that date
+  const showCreated = activeSort === "latestRules";
+  const publishDate = formatDate(showCreated ? rule.created : (rule.lastUpdated ?? rule.created));
 
-  const displayBy = rule.lastUpdatedBy || rule.createdBy || (rule.authors.length > 0 ? rule.authors.join(", ") : null);
+  const displayBy = (showCreated ? rule.createdBy : rule.lastUpdatedBy || rule.createdBy) || (rule.authors.length > 0 ? rule.authors.join(", ") : null);
 
   const categoryLabels = rule.categories.length > 0 ? rule.categories.map((cat) => shortenCategory(cat.title)).join(", ") : null;
 
@@ -75,7 +77,10 @@ export default function RuleActivityCard({ rule, rank, animatingMetric, animatio
             <p className="text-xs text-gray-400 m-0">
               {publishDate && (
                 <span>
-                  Last updated on <span key={dateAnim.key} className={dateAnim.className}>{publishDate}</span>
+                  {showCreated ? "Created" : "Last updated"} on{" "}
+                  <span key={dateAnim.key} className={dateAnim.className}>
+                    {publishDate}
+                  </span>
                 </span>
               )}
               {publishDate && displayBy && <span> by </span>}

@@ -194,7 +194,7 @@ async function fetchDiscussionCandidates(): Promise<CandidateIndex> {
 // after that time. Each rule page calls it, and a rule page must stay static until its rule changes.
 // The numbers are read again in each build, and when the Tina webhook revalidates a rule page: that render
 // does not use a cache entry that is older than the revalidation.
-const getCachedDiscussionCandidates = unstable_cache(fetchDiscussionCandidates, ["giscus-discussion-numbers"], {
+const getCachedDiscussionCandidates = unstable_cache(fetchDiscussionCandidates, ["giscus-discussion-numbers-v2"], {
   tags: ["giscus-discussion-numbers"],
 });
 

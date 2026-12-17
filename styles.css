@@ -355,6 +355,23 @@ mark:is(
   .layout-sidebar {
     @apply flex flex-col flex-2 gap-6;
   }
+
+  /* A code block owes the gap below it, the same bottom-margin rhythm p, ul and tables
+     follow. Nothing in a rule body owes a gap above, so the space over a code block is
+     unchanged - it still comes from whatever sits before it. (#2899) */
+  .code-block {
+    @apply mb-4;
+  }
+
+  /* Unless an all-bold caption follows, in which case the caption belongs to the code
+     block above it and stays tight against it, the way box captions do since #2898.
+     Most code blocks in the rules are captioned this way, so a blanket gap here would
+     push ~900 captions a full paragraph away from the code they describe.
+     A paragraph that only starts bold ("**Tip:** ...") matches too and keeps the zero
+     gap it has today - a false match costs a fix, never a regression. */
+  .code-block:has(+ p > strong:only-child) {
+    @apply mb-0;
+  }
 }
 
 @layer utilities {

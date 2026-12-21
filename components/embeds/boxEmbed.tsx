@@ -126,7 +126,8 @@ export function BoxEmbed(props: any) {
               [&_pre]:overflow-x-auto
               [&_pre]:whitespace-pre
               [&_img]:max-w-full [&_img]:h-auto
-              [&_p:last-child]:mb-0"
+              [&_p:last-child]:mb-0
+              [&_.code-block:last-child]:mb-0"
           >
             <TinaMarkdown content={data.body} components={variant === "greybox" ? getGreyboxMarkdownComponents() : MarkdownComponentMapping} />
           </div>

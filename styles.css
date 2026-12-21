@@ -355,6 +355,20 @@ mark:is(
   .layout-sidebar {
     @apply flex flex-col flex-2 gap-6;
   }
+
+  /* A code block owes the gap below it, the same bottom-margin rhythm p, ul and tables
+     follow. Nothing in a rule body owes a gap above, so the space over a code block is
+     unchanged - it still comes from whatever sits before it. (#2899) */
+  .code-block {
+    @apply mb-4;
+  }
+
+  /* Unless a caption follows: it belongs to the code block above it and stays tight
+     against it, the way box captions do since #2898. The caption class is set by the
+     p mapping in markdown-component-mapping.tsx. */
+  .code-block:has(+ p.caption) {
+    @apply mb-0;
+  }
 }
 
 @layer utilities {

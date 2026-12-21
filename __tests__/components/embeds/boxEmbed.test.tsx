@@ -47,3 +47,14 @@ describe("BoxEmbed captions", () => {
     expect(container.querySelector("figure > figcaption")).toHaveTextContent("A caption");
   });
 });
+
+describe("BoxEmbed body spacing", () => {
+  it("drops the bottom margin of a trailing code block, so the box keeps its own padding", () => {
+    const { container } = render(<BoxEmbed style="greybox" body={body} figurePrefix="none" figure="" />);
+
+    // Without this the box's 16px of padding and the code block's own 16px stack up,
+    // leaving a box that ends in code looking bottom-heavy against its 16px top (#2899)
+    const bodyWrapper = container.querySelector("figure > div > div > div");
+    expect(bodyWrapper?.className).toContain("[&_.code-block:last-child]:mb-0");
+  });
+});

@@ -129,8 +129,11 @@ export const getTypographyComponents = (enableAnchors = false) => ({
     if (props.lang === "mermaid") {
       return <MermaidElement value={props.value} />;
     }
+    // The code-block class is what carries the gap below (see .code-block in styles.css).
+    // The rule body's rhythm is bottom-margin only, so every block owes the space under
+    // itself; this wrapper owed none, leaving the next paragraph flush against it (#2899).
     return (
-      <div className="[&_.prism-code]:p-4">
+      <div className="code-block [&_.prism-code]:p-4">
         <Prism lang={props.lang} value={props.value} />
       </div>
     );

@@ -363,13 +363,10 @@ mark:is(
     @apply mb-4;
   }
 
-  /* Unless an all-bold caption follows, in which case the caption belongs to the code
-     block above it and stays tight against it, the way box captions do since #2898.
-     Most code blocks in the rules are captioned this way, so a blanket gap here would
-     push ~900 captions a full paragraph away from the code they describe.
-     A paragraph that only starts bold ("**Tip:** ...") matches too and keeps the zero
-     gap it has today - a false match costs a fix, never a regression. */
-  .code-block:has(+ p > strong:only-child) {
+  /* Unless a caption follows: it belongs to the code block above it and stays tight
+     against it, the way box captions do since #2898. The caption class is set by the
+     p mapping in markdown-component-mapping.tsx. */
+  .code-block:has(+ p.caption) {
     @apply mb-0;
   }
 }

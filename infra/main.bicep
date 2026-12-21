@@ -1,5 +1,5 @@
 // Main Bicep Template for SSW Rules Infrastructure
-// Deploys App Service, Application Insights, Container Registry, and The Rulekeeper's database and models
+// Deploys App Service, Application Insights, Container Registry, and The Ruleferret's database and models
 
 targetScope = 'resourceGroup'
 
@@ -69,7 +69,7 @@ param tags object = {
 param slotName string = ''
 
 // ----------------------------------------------------------------------------
-// The Rulekeeper (Rules Chat)
+// The Ruleferret (Rules Chat)
 // ----------------------------------------------------------------------------
 
 @description('Application (client) ID of the deployment pipeline\'s service principal, which administers the Rules Chat SQL server')
@@ -126,8 +126,8 @@ param rulesChatIndexImageTag string = ''
 @description('SSW.Rules.Content branch the index job reads, matching the content this environment shows')
 param rulesChatContentBranch string = 'main'
 
-@description('Optional: email address for index job failure and staleness alerts. No alerts are created when empty.')
-param rulesChatAlertEmail string = ''
+@description('Email address for index job failure and staleness alerts. No alerts are created when empty.')
+param rulesChatAlertEmail string = 'SSWRulesDevs@ssw.com.au'
 
 @description('Embedding model deployment. Capacity is in thousands of tokens per minute; re-indexing every rule is the peak.')
 param rulesChatEmbeddingModel object = {

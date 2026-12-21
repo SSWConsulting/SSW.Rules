@@ -52,22 +52,7 @@ on:
         required: false
         default: ""
         description: "Algolia index name"
-      NEXT_PUBLIC_ALGOLIA_API_KEY:
-        type: string
-        required: false
-        default: ""
-        description: "Algolia search-only API key"
-      NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING:
-        type: string
-        required: false
-        default: ""
-        description: "Application Insights connection string (client-side)"
-      NEXT_PUBLIC_API_BASE_URL:
-        type: string
-        required: false
-        default: ""
-        description: "Public API base URL"
-      GITHUB_APP_INSTALLATION_ID:
+      GH_APP_INSTALLATION_ID:
         type: string
         required: false
         default: ""
@@ -79,17 +64,11 @@ on:
     secrets:
       AZURE_CLIENT_ID:
         required: true
-      AZURE_TENANT_ID:
-        required: true
-      AZURE_SUBSCRIPTION_ID:
-        required: true
       TINA_TOKEN:
         required: true
       TINA_SEARCH_TOKEN:
         required: false
-      TINA_WEBHOOK_SECRET:
-        required: true
-      NEXT_PUBLIC_ALGOLIA_ADMIN_KEY:
+      ALGOLIA_ADMIN_KEY:
         required: false
       GH_APP_PRIVATE_KEY:
         required: true
@@ -268,11 +247,13 @@ jobs:
 
       - name: Capture SSW.Rules.Content commit SHA
         id: capture_content_sha
+        env:
+          CONTENT_BRANCH: ${{ steps.resolve_content_branch.outputs.content_branch }}
         run: |
           CONTENT_SHA=$(git -C content-temp rev-parse HEAD)
           echo "content_sha=$CONTENT_SHA" >> $GITHUB_OUTPUT
           echo "SSW.Rules.Content SHA at build time: $CONTENT_SHA"
-          echo "SSW.Rules.Content branch: ${{ steps.resolve_content_branch.outputs.content_branch }}"
+          echo "SSW.Rules.Content branch: $CONTENT_BRANCH"
 
       # ────────────────────────────── PYTHON + MAPPING FILES ────────────────
       - name: Setup Python
@@ -342,8 +323,8 @@ jobs:
         uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
-          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Login to ACR
         run: az acr login --name ${{ inputs.acr_name }}
@@ -352,6 +333,9 @@ jobs:
       - name: Set up Docker Buildx (no cache)
         uses: docker/setup-buildx-action@v3
         with:
+          # GitHub discards the runner after the job. The removal of the builder deletes its build cache, which takes
+          # time and has no benefit on such a runner.
+          cleanup: false
           driver-opts: |
             env.BUILDKIT_STEP_LOG_MAX_SIZE=10485760
             env.BUILDKIT_STEP_LOG_MAX_SPEED=10485760
@@ -393,7 +377,35 @@ jobs:
           echo "=== Home directory usage ==="
           du -h -d 2 /home/runner 2>/dev/null | head -20 || true
 
+      # The image build writes less than 20 GB to the Docker data directory. The cleanup takes 1 to 3 minutes, so it runs
+      # only when the file system of that directory has less free space than MIN_FREE_GB. It also runs when this step
+      # cannot read the free space.
+      - name: Check if the disk cleanup is necessary
+        id: disk_space
+        env:
+          MIN_FREE_GB: 30
+        run: |
+          DOCKER_ROOT=$(timeout 30 docker info --format '{{.DockerRootDir}}' 2>/dev/null || true)
+          DOCKER_ROOT=${DOCKER_ROOT:-/var/lib/docker}
+          FREE_KB=$(df --output=avail -k "$DOCKER_ROOT" 2>/dev/null | awk 'NR==2 {print $1}' || true)
+
+          if [[ "$FREE_KB" =~ ^[0-9]+$ ]]; then
+            FREE_GB=$((FREE_KB / 1024 / 1024))
+            echo "Free disk space for Docker ($DOCKER_ROOT): ${FREE_GB} GB"
+            echo "Minimum to build with no cleanup: ${MIN_FREE_GB} GB"
+            if [ "$FREE_GB" -ge "$MIN_FREE_GB" ]; then
+              echo "Result: the disk cleanup is not necessary"
+              echo "enough_free_space=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "::notice::Free disk space for Docker is ${FREE_GB} GB, which is less than ${MIN_FREE_GB} GB. The disk cleanup runs."
+          else
+            echo "::warning::Could not read the free disk space of $DOCKER_ROOT. The disk cleanup runs."
+          fi
+          echo "enough_free_space=false" >> "$GITHUB_OUTPUT"
+
       - name: Aggressive disk space cleanup (pre-build)
+        if: steps.disk_space.outputs.enough_free_space != 'true'
         timeout-minutes: 5
         run: |
           echo "=== Starting aggressive disk cleanup ==="
@@ -451,6 +463,7 @@ jobs:
           echo "=== Cleanup completed ==="
 
       - name: Check disk usage after cleanup
+        if: steps.disk_space.outputs.enough_free_space != 'true'
         timeout-minutes: 2
         run: |
           echo "=== Disk Usage After Cleanup ==="
@@ -461,12 +474,6 @@ jobs:
           echo ""
           AVAILABLE=$(df -h / | awk 'NR==2 {print $4}' || echo "unknown")
           echo "Available disk space: $AVAILABLE"
-
-      - name: Encode GH_APP_PRIVATE_KEY for Docker build
-        env:
-          GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
-        run: |
-          echo "GH_APP_PK_B64=$(echo "$GH_APP_PRIVATE_KEY" | base64 -w 0)" >> $GITHUB_ENV
 
       - name: Record build start time
         run: |
@@ -488,14 +495,9 @@ jobs:
             DEPLOYMENT_URL=${{ env.DEPLOYMENT_URL }}
             BUILD_DATE=${{ env.BUILD_DATE }}
             COMMIT_HASH=${{ env.COMMIT_HASH }}
-            TINA_TOKEN=${{ secrets.TINA_TOKEN }}
-            TINA_SEARCH_TOKEN=${{ secrets.TINA_SEARCH_TOKEN }}
-            TINA_WEBHOOK_SECRET=${{ secrets.TINA_WEBHOOK_SECRET }}
             NEXT_PUBLIC_TINA_CLIENT_ID=${{ inputs.NEXT_PUBLIC_TINA_CLIENT_ID }}
             NEXT_PUBLIC_ALGOLIA_APP_ID=${{ inputs.NEXT_PUBLIC_ALGOLIA_APP_ID }}
-            NEXT_PUBLIC_ALGOLIA_ADMIN_KEY=${{ secrets.NEXT_PUBLIC_ALGOLIA_ADMIN_KEY }}
             NEXT_PUBLIC_ALGOLIA_INDEX_NAME=${{ inputs.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
-            NEXT_PUBLIC_ALGOLIA_API_KEY=${{ inputs.NEXT_PUBLIC_ALGOLIA_API_KEY }}
             NEXT_PUBLIC_TINA_BRANCH=${{ steps.resolve_content_branch.outputs.content_branch }}
             NEXT_PUBLIC_GITHUB_ORG=${{ vars.NEXT_PUBLIC_GITHUB_ORG }}
             NEXT_PUBLIC_GITHUB_REPO=${{ vars.NEXT_PUBLIC_GITHUB_REPO }}
@@ -503,44 +505,25 @@ jobs:
             NEXT_PUBLIC_GISCUS_REPO_ID=${{ vars.NEXT_PUBLIC_GISCUS_REPO_ID }}
             NEXT_PUBLIC_GISCUS_CATEGORY_ID=${{ vars.NEXT_PUBLIC_GISCUS_CATEGORY_ID }}
             NEXT_PUBLIC_GISCUS_THEME_URL=${{ vars.NEXT_PUBLIC_GISCUS_THEME_URL }}
-            NEXT_PUBLIC_API_BASE_URL=${{ inputs.NEXT_PUBLIC_API_BASE_URL }}
+            NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL }}
             NEXT_PUBLIC_BASE_PATH=${{ vars.NEXT_PUBLIC_BASE_PATH }}
             NEXT_PUBLIC_GTM_CONTAINER_ID=${{ inputs.NEXT_PUBLIC_GTM_CONTAINER_ID }}
-            NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ inputs.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
+            NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ vars.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
             GH_APP_ID=${{ inputs.GH_APP_ID }}
-            GH_APP_PRIVATE_KEY=${{ env.GH_APP_PK_B64 }}
-            GITHUB_APP_INSTALLATION_ID=${{ inputs.GITHUB_APP_INSTALLATION_ID }}
+            GH_APP_INSTALLATION_ID=${{ inputs.GH_APP_INSTALLATION_ID }}
+          secrets: |
+            TINA_TOKEN=${{ secrets.TINA_TOKEN }}
+            TINA_SEARCH_TOKEN=${{ secrets.TINA_SEARCH_TOKEN }}
+            "GH_APP_PRIVATE_KEY=${{ secrets.GH_APP_PRIVATE_KEY }}"
           # CACHE COMPLETELY DISABLED
           no-cache: true
           # Clean up intermediate containers after build
           pull: true
 
-      - name: Post-build cleanup
+      # Shows how much disk space the image build used, to check the minimum of the cleanup decision.
+      - name: Check disk usage after build
         if: always()
-        run: |
-          echo "=== Post-build cleanup ==="
-
-          # Clean Docker buildx cache immediately after build
-          echo "Cleaning Docker buildx cache..."
-          docker buildx prune -af || true
-
-          # Remove intermediate build containers and images
-          echo "Removing intermediate Docker resources..."
-          docker system prune -af --volumes || true
-          docker builder prune -af || true
-
-          # Clean runner diagnostic logs that may have grown large
-          echo "Cleaning runner diagnostic logs..."
-          sudo find /home/runner/actions-runner/cached/_diag -name "*.log" -type f -size +100M -delete || true
-          sudo find /home/runner/actions-runner/cached/_diag -name "*.log" -type f -mtime +0 -delete || true
-
-          # Final disk usage check
-          echo ""
-          echo "=== Final Disk Usage ==="
-          df -h
-          echo ""
-          AVAILABLE=$(df -h / | awk 'NR==2 {print $4}')
-          echo "Available disk space: $AVAILABLE"
+        run: df -h || true
 
       - name: Record build completion and analyze performance
         run: |
@@ -656,6 +639,7 @@ jobs:
         working-directory: content/scripts/tina-migration
         env:
           NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ inputs.NEXT_PUBLIC_ALGOLIA_APP_ID }}
-          NEXT_PUBLIC_ALGOLIA_ADMIN_KEY: ${{ secrets.NEXT_PUBLIC_ALGOLIA_ADMIN_KEY }}
+          # algolia_sync.py in SSW.Rules.Content reads the key under this name.
+          NEXT_PUBLIC_ALGOLIA_ADMIN_KEY: ${{ secrets.ALGOLIA_ADMIN_KEY }}
           NEXT_PUBLIC_ALGOLIA_INDEX_NAME: ${{ inputs.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
         run: python algolia_sync.py

@@ -11,7 +11,7 @@
     - acr{project}{env}       (Container Registry - no hyphens allowed)
     - rg-{project}-{env}      (Resource Group)
 
-    The Rulekeeper (Rules Chat):
+    The Ruleferret (Rules Chat):
     - id-{project}-chat-{env}   (User-assigned managed identity for the site)
     - sql-{project}-chat-{env}  (Azure SQL server, database RulesChat)
     - aif-{project}-chat-{env}  (Microsoft Foundry resource with the chat and embedding models)
@@ -51,7 +51,7 @@
     PR slot deploys don't change the job, so they ignore this parameter.
 
 .PARAMETER RulesChatAlertEmail
-    Optional email address for index job failure and staleness alerts.
+    Optional. Replaces the alert email set in main.bicep for index job failure and staleness alerts.
 
 .PARAMETER WhatIf
     Show what would be deployed without actually deploying

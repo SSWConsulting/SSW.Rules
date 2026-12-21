@@ -19,6 +19,24 @@ type RuleQueryVars = PaginationVars & {
   sort?: string;
 };
 
+type LatestSort = "lastUpdated" | "created";
+
+// Only a Tina save writes lastUpdated, so a rule merged through Git has none and Tina's lastUpdated sort leaves it out.
+// Merging the newest rules by lastUpdated with the newest by created, ranked on lastUpdated ?? created, brings those rules back.
+function mergeNewestFirst<T extends { lastUpdated?: string | null; created?: string | null }>(
+  byUpdated: T[],
+  byCreated: T[],
+  keyOf: (rule: T) => string,
+  size: number
+): T[] {
+  const unique = new Map<string, T>();
+  for (const rule of [...byUpdated, ...byCreated]) {
+    if (!unique.has(keyOf(rule))) unique.set(keyOf(rule), rule);
+  }
+  const time = (rule: T) => Date.parse(rule.lastUpdated || rule.created || "") || 0;
+  return [...unique.values()].sort((a, b) => time(b) - time(a)).slice(0, size);
+}
+
 async function fetchActivityLatestRulesData(size: number = 200): Promise<ActivityRule[]> {
   try {
     const res = await withTinaRetry("activityLatestRulesQuery", (attempt) => client.queries.activityLatestRulesQuery({ size }, tinaRetryOptions(attempt)));
@@ -58,8 +76,7 @@ export async function fetchActivityLatestRules(size: number = 200): Promise<Acti
   return getCached(size);
 }
 
-// Internal function that performs the actual data fetching
-async function fetchLatestRulesData(size: number = 5, sortOption: "lastUpdated" | "created" = "lastUpdated", includeBody: boolean = false) {
+async function queryLatestRules(size: number, sortOption: LatestSort, includeBody: boolean) {
   const res = await withTinaRetry("latestRulesQuery", (attempt) =>
     client.queries.latestRulesQuery(
       {
@@ -85,7 +102,24 @@ async function fetchLatestRulesData(size: number = 5, sortOption: "lastUpdated" 
   return enhanced;
 }
 
-export async function fetchLatestRules(size: number = 5, sortOption: "lastUpdated" | "created" = "lastUpdated", includeBody: boolean = false) {
+async function fetchLatestRulesData(size: number = 5, sortOption: LatestSort = "lastUpdated", includeBody: boolean = false) {
+  if (sortOption === "created") return queryLatestRules(size, "created", includeBody);
+
+  const [byUpdated, byCreated] = await Promise.allSettled([queryLatestRules(size, "lastUpdated", includeBody), queryLatestRules(size, "created", includeBody)]);
+  if (byUpdated.status === "rejected" && byCreated.status === "rejected") throw byUpdated.reason;
+  // One list beats failing the page, though it stays cached until the latest-rules tag is revalidated
+  if (byUpdated.status === "rejected") console.error("Failed to fetch latest rules by lastUpdated, showing them by created only:", byUpdated.reason);
+  if (byCreated.status === "rejected") console.error("Failed to fetch latest rules by created, showing them by lastUpdated only:", byCreated.reason);
+
+  return mergeNewestFirst(
+    byUpdated.status === "fulfilled" ? byUpdated.value : [],
+    byCreated.status === "fulfilled" ? byCreated.value : [],
+    (rule: any) => rule.id,
+    size
+  );
+}
+
+export async function fetchLatestRules(size: number = 5, sortOption: LatestSort = "lastUpdated", includeBody: boolean = false) {
   // Create a cached function with tags for revalidation
   const getCachedLatestRules = unstable_cache(
     fetchLatestRulesData,

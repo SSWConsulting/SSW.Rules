@@ -39,9 +39,9 @@ export const metadata: Metadata = {
   ...siteDefaults,
   // Must include the /rules basePath. Next emits the image path WITHOUT basePath
   // (e.g. /reply-done/opengraph-image) and resolveUrl joins metadataBase.pathname onto
-  // it, so an origin-only base drops /rules and the og:image 404s. Verified on a
-  // pr-deploy slot: with the origin it emitted www.ssw.com.au/reply-done/opengraph-image
-  // while the card actually lives at /rules/reply-done/opengraph-image.
+  // it, so an origin-only base drops /rules and the og:image 404s: it emits
+  // www.ssw.com.au/reply-done/opengraph-image while the card lives at
+  // /rules/reply-done/opengraph-image.
   metadataBase: new URL(siteUrl),
 };
 

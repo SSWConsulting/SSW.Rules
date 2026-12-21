@@ -36,17 +36,27 @@ export function getPrefix(prefix?: FigurePrefix, hasText = true): string {
   return prefix === "none" || !prefix ? `${label} ` : `${label} - `;
 }
 
-export function Figure({ prefix = "none", text, className }: { prefix?: FigurePrefix; text?: string; className?: string }) {
+export function Figure({
+  as: Tag = "p",
+  prefix = "none",
+  text,
+  className,
+}: {
+  as?: "p" | "figcaption";
+  prefix?: FigurePrefix;
+  text?: string;
+  className?: string;
+}) {
   const trimmed = text?.trim();
   const hasText = Boolean(trimmed);
   // Nothing to show when there is neither an example type nor caption text
   if (!hasText && (prefix === "none" || !prefix)) return null;
   const prefixText = getPrefix(prefix, hasText);
   return (
-    <p className={`font-bold mt-1 ${className ?? ""}`.trim()}>
+    <Tag className={`font-bold mt-1 ${className ?? ""}`.trim()}>
       {prefixText}
       {hasText ? renderFigureText(trimmed as string) : null}
-    </p>
+    </Tag>
   );
 }
 

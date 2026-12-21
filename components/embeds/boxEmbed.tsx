@@ -112,9 +112,12 @@ export function BoxEmbed(props: any) {
   const figure: string = data?.figure || "";
   const figurePrefix: any = data?.figurePrefix || "none";
 
+  // The <figure> carries the outer margin so the caption can sit tight under the box.
+  // While the box held my-4 itself, its margin-bottom collapsed with the caption's
+  // margin-top, leaving a full paragraph-gap between a box and its own caption (#2897).
   return (
-    <>
-      <div className={`p-4 rounded-sm my-4 ${config.containerClass}`}>
+    <figure className="my-4">
+      <div className={`p-4 rounded-sm ${config.containerClass}`}>
         <div className="flex items-start">
           {config.icon}
           <div
@@ -133,8 +136,8 @@ export function BoxEmbed(props: any) {
           </div>
         </div>
       </div>
-      <Figure prefix={figurePrefix} text={figure} />
-    </>
+      <Figure as="figcaption" prefix={figurePrefix} text={figure} />
+    </figure>
   );
 }
 

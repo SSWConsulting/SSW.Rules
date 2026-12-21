@@ -45,20 +45,20 @@ jobs:
             content_branch: ${{ github.event.inputs.tina_branch }}
         secrets:
             AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-            AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-            AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
             AZURE_SERVICE_PRINCIPAL_OBJECT_ID: ${{ secrets.AZURE_SERVICE_PRINCIPAL_OBJECT_ID }}
 
     # ============================================================================
     # BUILD AND PUSH CONTAINER
     # ============================================================================
+    # The build runs at the same time as the infrastructure job, so it cannot read the registry name from the outputs
+    # of that job. The acr_name value follows the naming rule in infra/deploy.ps1. The deploy job stops if the image is
+    # not in the registry that the infrastructure job reports.
     build:
         name: Build and Push Container
-        needs: infrastructure
         uses: ./.github/workflows/build-artifacts.yml
         with:
             tag: ${{ github.event.inputs.environment || 'staging' }}
-            acr_name: ${{ needs.infrastructure.outputs.acrName }}
+            acr_name: acrsswrules${{ github.event.inputs.environment == 'production' && 'prod' || github.event.inputs.environment || 'staging' }}
             image_name: ssw-rules
             tina_branch: ${{ github.event.inputs.tina_branch }}
             source_branch: ${{ github.event.inputs.branch_name }}
@@ -66,19 +66,13 @@ jobs:
             NEXT_PUBLIC_GTM_CONTAINER_ID: ${{ vars.NEXT_PUBLIC_GTM_CONTAINER_ID }}
             NEXT_PUBLIC_ALGOLIA_APP_ID: ${{ vars.NEXT_PUBLIC_ALGOLIA_APP_ID }}
             NEXT_PUBLIC_ALGOLIA_INDEX_NAME: ${{ vars.NEXT_PUBLIC_ALGOLIA_INDEX_NAME }}
-            NEXT_PUBLIC_ALGOLIA_API_KEY: ${{ vars.NEXT_PUBLIC_ALGOLIA_API_KEY }}
-            NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING: ${{ vars.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}
-            NEXT_PUBLIC_API_BASE_URL: ${{ vars.NEXT_PUBLIC_API_BASE_URL }}
-            GITHUB_APP_INSTALLATION_ID: ${{ vars.GITHUB_APP_INSTALLATION_ID }}
+            GH_APP_INSTALLATION_ID: ${{ vars.GH_APP_INSTALLATION_ID }}
             GH_APP_ID: ${{ vars.GH_APP_ID }}
         secrets:
             AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-            AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-            AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
             TINA_TOKEN: ${{ secrets.TINA_TOKEN }}
             TINA_SEARCH_TOKEN: ${{ secrets.TINA_SEARCH_TOKEN }}
-            TINA_WEBHOOK_SECRET: ${{ secrets.TINA_WEBHOOK_SECRET }}
-            NEXT_PUBLIC_ALGOLIA_ADMIN_KEY: ${{ secrets.NEXT_PUBLIC_ALGOLIA_ADMIN_KEY }}
+            ALGOLIA_ADMIN_KEY: ${{ secrets.ALGOLIA_ADMIN_KEY }}
             GH_APP_PRIVATE_KEY: ${{ secrets.GH_APP_PRIVATE_KEY }}
             CRM_APP_SECRET: ${{ secrets.CRM_APP_SECRET }}
 
@@ -91,6 +85,17 @@ jobs:
         needs: [infrastructure, build]
         environment: ${{ github.event.inputs.environment || 'staging' }}
         steps:
+            - name: Check that the image is in the registry of the infrastructure
+              env:
+                  IMAGE: ${{ needs.build.outputs.image_tag }}
+                  ACR_LOGIN_SERVER: ${{ needs.infrastructure.outputs.acrLoginServer }}
+              run: |
+                  if [[ -z "$ACR_LOGIN_SERVER" || "$IMAGE" != "$ACR_LOGIN_SERVER/"* ]]; then
+                      echo "::error::The build job pushed the image '$IMAGE', but the registry of the infrastructure is '$ACR_LOGIN_SERVER'. Make the acr_name value of the build job agree with the registry name in infra/deploy.ps1."
+                      exit 1
+                  fi
+                  echo "The image $IMAGE is in the registry of the infrastructure ($ACR_LOGIN_SERVER)"
+
             - name: Use build info from build job
               id: build_info
               run: |
@@ -127,8 +132,8 @@ jobs:
               uses: azure/login@v2
               with:
                   client-id: ${{ secrets.AZURE_CLIENT_ID }}
-                  tenant-id: ${{ secrets.AZURE_TENANT_ID }}
-                  subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+                  tenant-id: ${{ vars.AZURE_TENANT_ID }}
+                  subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
             - name: Set deployment slot
               id: slot
@@ -172,10 +177,9 @@ jobs:
                     "AUTH0_SECRET=${{ secrets.AUTH0_SECRET }}"
                     "AUTH0_REDIRECT_URI=${{ vars.AUTH0_REDIRECT_URI }}"
                     "AUTH0_AUDIENCE=${{ vars.AUTH0_AUDIENCE }}"
-                    "GITHUB_API_PAT=${{ secrets.GH_API_PAT }}"
                     "GH_APP_ID=${{ vars.GH_APP_ID }}"
                     "GH_APP_PRIVATE_KEY=${{ secrets.GH_APP_PRIVATE_KEY }}"
-                    "GITHUB_APP_INSTALLATION_ID=${{ vars.GITHUB_APP_INSTALLATION_ID }}"
+                    "GH_APP_INSTALLATION_ID=${{ vars.GH_APP_INSTALLATION_ID }}"
                     "CRM_TENANT=${{ vars.CRM_TENANT }}"
                     "CRM_TENANT_ID=${{ vars.CRM_TENANT_ID }}"
                     "CRM_APP_ID=${{ vars.CRM_APP_ID }}"
@@ -183,6 +187,7 @@ jobs:
                     "CRM_VIEW_CURRENT=${{ vars.CRM_VIEW_CURRENT }}"
                     "CRM_VIEW_PAST=${{ vars.CRM_VIEW_PAST }}"
                     "CRM_APP_SECRET=${{ secrets.CRM_APP_SECRET }}"
+                    "ALGOLIA_SEARCH_API_KEY=${{ secrets.ALGOLIA_SEARCH_API_KEY }}"
                     "NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL }}"
                     "NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING=${{ vars.NEXT_PUBLIC_APPLICATIONINSIGHTS_CONNECTION_STRING }}"
                     "BUILD_TIMESTAMP=${{ env.BUILD_TIMESTAMP }}"
@@ -191,7 +196,6 @@ jobs:
                     "BUILD_DATE=${{ env.BUILD_DATE }}"
                     "NEXT_PUBLIC_TINA_BRANCH=${{ vars.NEXT_PUBLIC_TINA_BRANCH }}"
                     "COMMIT_HASH=${{ env.COMMIT_HASH }}"
-                    "RULES_CHAT_ENABLED=${{ vars.RULES_CHAT_ENABLED || 'false' }}"
                     "RULES_CHAT_SQL_SERVER=${{ needs.infrastructure.outputs.rulesChatSqlServerFqdn }}"
                     "RULES_CHAT_SQL_DATABASE=${{ needs.infrastructure.outputs.rulesChatDatabaseName }}"
                     "RULES_CHAT_IDENTITY_CLIENT_ID=${{ needs.infrastructure.outputs.rulesChatIdentityClientId }}"
@@ -258,6 +262,11 @@ jobs:
         uses: ./.github/workflows/crawl-sitemap.yml
         with:
             sitemap_url: https://www.ssw.com.au/rules/sitemap-index-0.xml
+            # This crawl starts minutes after the build. Each page is then newer than its revalidate period, so the
+            # server answers from its cache and a request starts no render. The crawler permits 20 requests each
+            # second at most.
+            batch_size: '20'
+            delay_ms: '0'
 
     check-content-freshness:
         name: Check Content Freshness & Retrigger if Stale

@@ -105,3 +105,13 @@ The AI chat that answers questions from the rules. To run it locally, see `docs/
 ## Architecture Decision Records
 
 Record architectural decisions as ADRs in `docs/adr/`, managed with Log4brains. Use the `adr-documenter` skill in `.agents/skills/adr-documenter/` to write one.
+
+## Pull Requests
+
+When creating a pull request, read `.github/pull_request_template.md` and use it as the PR body. `gh pr create --body` bypasses the template, so fill it in yourself:
+
+1. Keep every heading and bold label, in the template's order.
+2. Follow each `INSTRUCTIONS` comment, then replace it with your answer.
+3. Report only evidence and reviews that actually happened. Where something wasn't verified, say so.
+
+The body is ready when every section has an answer and no HTML comments remain.

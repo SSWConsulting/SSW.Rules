@@ -8,7 +8,7 @@ import {
   withTinaRetryAllowingErrors,
 } from "@/lib/tina/tinaRequest";
 import client from "@/tina/__generated__/client";
-import { CategoryWithRulesQueryDocument } from "@/tina/__generated__/types";
+import { CategoryWithRulesQueryDocument, TopCategoryWithIndexQueryDocument } from "@/tina/__generated__/types";
 
 // These loaders return null only when the record does not exist. Every other Tina error is retried and then
 // thrown, and Next caches nothing for that render. The build then fails (staticGenerationRetryCount allows one
@@ -36,14 +36,24 @@ const getFullRelativePathFromFilename = async (filename: string): Promise<string
   let after: string | null = null;
 
   while (hasNextPage) {
-    let res;
+    let res: any;
     try {
       res = await withTinaRetry(`topCategoryWithIndexQuery after=${after}`, () => client.queries.topCategoryWithIndexQuery({ first: 50, after }, tinaFetch));
     } catch (error) {
       if (!isRecordNotFound(error)) throw error;
-      // A top category that lists a missing category: the lookup cannot finish, so treat the page as a rule
+      // A top category lists a missing category. errorPolicy "all" drops only that link, so the other categories,
+      // and the one this page may be, are still found. Returning null here would give a real category a 404.
       console.warn(`[getFullRelativePathFromFilename] topCategoryWithIndexQuery has a missing record, filename="${filename}":`, tinaErrorMessage(error));
-      return null;
+      const variables = { first: 50, after };
+      res = await withTinaRetryAllowingErrors(
+        `topCategoryWithIndexQuery (with missing records) after=${after}`,
+        String(TopCategoryWithIndexQueryDocument),
+        (query) => (client as any).request({ query, variables, errorPolicy: "all" }, tinaFetch)
+      );
+      const otherErrors = tinaResponseErrorMessages(res).filter((m) => classifyTinaError(m) !== "not-found");
+      if (otherErrors.length > 0) {
+        throw new Error(`[getFullRelativePathFromFilename] topCategoryWithIndexQuery failed after=${after}:\n${otherErrors.join("\n")}`);
+      }
     }
 
     const topCategories = res?.data?.categoryConnection?.edges || [];

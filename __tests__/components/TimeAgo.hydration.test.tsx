@@ -41,18 +41,19 @@ describe("TimeAgo", () => {
     expect(container.textContent).toContain("5 days ago");
   });
 
-  it("renders the same text in every time zone before hydration", () => {
-    const html = (timeZone: string) => {
-      const before = process.env.TZ;
-      process.env.TZ = timeZone;
-      try {
-        return renderToString(<TimeAgo date="2026-11-18T23:30:00Z" />);
-      } finally {
-        process.env.TZ = before;
-      }
-    };
+  it("formats the server date in UTC, so every server and browser time zone renders the same text", () => {
+    // Jest gives each test file its own copy of process.env, so setting TZ here does not change the time zone dates use
+    const toLocaleDateString = jest.spyOn(Date.prototype, "toLocaleDateString");
+    try {
+      renderToString(<TimeAgo date="2026-11-18T23:30:00Z" />);
 
-    expect(html("Australia/Brisbane")).toBe(html("UTC"));
+      expect(toLocaleDateString).toHaveBeenCalled();
+      for (const [, options] of toLocaleDateString.mock.calls) {
+        expect(options).toEqual(expect.objectContaining({ timeZone: "UTC" }));
+      }
+    } finally {
+      toLocaleDateString.mockRestore();
+    }
   });
 
   it("renders nothing for a missing date", () => {

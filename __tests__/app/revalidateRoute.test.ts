@@ -93,6 +93,13 @@ describe("POST /api/revalidate", () => {
     expect(tags()).not.toContain(GLOBAL_SETTINGS_TAG);
   });
 
+  it("clears the cached homepage data when the homepage file changes", async () => {
+    const res = await send({ type: "content.modified", paths: ["homepage/index.json"] });
+
+    expect(await res.json()).toEqual({ revalidated: true, routes: [] });
+    expect(revalidateTag).toHaveBeenCalledWith("homepage", { expire: 0 });
+  });
+
   it("revalidates nothing for a file that no page reads through this route", async () => {
     const res = await send({ type: "content.modified", paths: ["README.md"] });
 

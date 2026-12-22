@@ -1,6 +1,7 @@
 import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { GLOBAL_SETTINGS_TAG } from "@/lib/services/global";
+import { HOMEPAGE_TAG } from "@/lib/services/rules/cacheTags";
 
 enum TINA_CONTENT_CHANGE_TYPE {
   Modified = "content.modified",
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
     let shouldRevalidateLatestRules = false;
     let shouldRevalidateRuleCount = false;
     let shouldRevalidateGlobalSettings = false;
+    let shouldRevalidateHomepage = false;
 
     for (const changedPath of changedPaths) {
       if (typeof changedPath !== "string") continue;
@@ -37,6 +39,11 @@ export async function POST(req: Request) {
       // Example: global/index.json
       if (changedPath.startsWith("global/")) {
         shouldRevalidateGlobalSettings = true;
+      }
+
+      // Example: homepage/index.json (quick links and the Help improve quote)
+      if (changedPath.startsWith("homepage/")) {
+        shouldRevalidateHomepage = true;
       }
 
       // Example: public/uploads/rules/3-steps-to-a-pbi/rule.mdx => /3-steps-to-a-pbi
@@ -102,6 +109,10 @@ export async function POST(req: Request) {
       // renders the new one in the background. With `expire: 0`, the next visitor of each page waits for the
       // render, and gets an error page if that render fails.
       revalidateTag(GLOBAL_SETTINGS_TAG, "max");
+    }
+
+    if (shouldRevalidateHomepage) {
+      revalidateTag(HOMEPAGE_TAG, { expire: 0 });
     }
 
     for (const route of routesToRevalidate) {

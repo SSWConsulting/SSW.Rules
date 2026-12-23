@@ -95,6 +95,23 @@ describe("giscus discussion numbers", () => {
     await expect(getDiscussionNumberForGuid(guid)).resolves.toBe(10205);
   });
 
+  it("prefers a recategorized thread matched only by its marker over an empty GUID-titled duplicate", async () => {
+    const guid = "7e3ea5d3-d286-4765-a24e-16d7a260bd8d";
+    global.fetch = jest.fn(async () =>
+      discussionsPage([
+        { number: 13899, title: guid, comments: { totalCount: 0 } },
+        {
+          number: 5102,
+          title: "Conflict - Do you fix problems quickly?- Chewing the Fat 📈",
+          body: `<!-- sha1: ${sha1(guid)} -->`,
+          comments: { totalCount: 75 },
+        },
+      ])
+    );
+
+    await expect(getDiscussionNumberForGuid(guid)).resolves.toBe(5102);
+  });
+
   it("ignores threads that carry no evidence of the rule, even when the body mentions it", async () => {
     global.fetch = jest.fn(async () =>
       discussionsPage([

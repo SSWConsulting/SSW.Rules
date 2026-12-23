@@ -49,6 +49,24 @@ function getTextFromContent(props: any): string | null {
   return null;
 }
 
+// Text without letters or numbers (a space, or an emoji before the bold) doesn't count against it
+const isAllBold = (nodes: any[]): boolean =>
+  nodes.every((node) =>
+    Array.isArray(node.children) ? isAllBold(node.children) : node.bold || (typeof node.text === "string" && !/[\p{L}\p{N}]/u.test(node.text))
+  );
+
+// A caption is a paragraph that is entirely bold, or that starts with "Figure:" (optionally after an emoji such as ✅ or ❌).
+// This reads the content rather than the DOM, because inline code and links split one bold caption into several elements.
+export function isCaption(props: any): boolean {
+  const content = props?.children?.props?.content;
+  if (!Array.isArray(content) || content.length === 0) return false;
+
+  const text = content.map((node: any) => (typeof node.text === "string" ? node.text : "")).join("");
+  if (!/[\p{L}\p{N}]/u.test(text) && !content.some((node: any) => node.children)) return false;
+
+  return /^[^\p{L}\p{N}]*Figure\s*:/iu.test(text) || isAllBold(content);
+}
+
 // Helper to create a component that processes highlights
 type TagOrComponent = React.ElementType;
 
@@ -60,6 +78,8 @@ export const withHighlightProcessing = (TagOrComp: TagOrComponent) => (props: an
   return <Comp {...props}>{children}</Comp>;
 };
 
+const Paragraph = withHighlightProcessing("p");
+
 export const getMarkdownComponentMapping = (enableAnchors = false): Components<any> => {
   const typography = getTypographyComponents(enableAnchors);
 
@@ -67,7 +87,7 @@ export const getMarkdownComponentMapping = (enableAnchors = false): Components<a
     ...embedComponents,
     ...typography,
 
-    p: withHighlightProcessing("p"),
+    p: (props: any) => <Paragraph {...props} className={isCaption(props) ? "caption" : undefined} />,
     li: withHighlightProcessing("li"),
 
     h1: withHighlightProcessing("h1"),

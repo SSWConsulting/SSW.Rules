@@ -3,6 +3,7 @@ import { RiDoubleQuotesL, RiDoubleQuotesR } from "react-icons/ri";
 import { tinaField } from "tinacms/dist/react";
 import { TinaMarkdown } from "tinacms/dist/rich-text";
 import { Card } from "@/components/ui/card";
+import { withTinaImageSrc } from "@/lib/tinaAssets";
 
 interface HelpImproveCardProps {
   data?: any;
@@ -30,7 +31,7 @@ export default function HelpImproveCard({ data }: HelpImproveCardProps) {
         <RiDoubleQuotesL className="inline" />
         {data?.quote ? (
           <TinaMarkdown
-            content={data.quote}
+            content={withTinaImageSrc(data.quote)}
             components={{
               p: (props?: { children: React.ReactNode }) => <span>{props?.children}</span>,
               a: (props?: { url: string; children: React.ReactNode }) => (

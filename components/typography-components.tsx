@@ -5,6 +5,7 @@ import { Prism } from "tinacms/dist/rich-text/prism";
 import "@/lib/prism-grammars";
 import { CustomLink } from "@/components/customLink";
 import MermaidElement from "@/components/mermaid/MermaidElement";
+import { tinaImageSrc, toTinaAssetUrl } from "@/lib/tinaAssets";
 import { toSlug } from "@/lib/utils";
 import { withBasePath } from "@/lib/withBasePath";
 
@@ -65,16 +66,10 @@ const getFilenameFromHref = (href: string): string => {
   return href.split("/").pop() || "";
 };
 
+// Tina leaves the path in a link unchanged, so convert a `/uploads/rules/` link to the asset URL here.
 const rewriteUploadsToAssets = (href?: string) => {
-  const TINA_CLIENT_ID = process.env.NEXT_PUBLIC_TINA_CLIENT_ID || "";
-  const ALLOWED_EXTS = DOWNLOADABLE_EXTS;
-
-  if (!href || !TINA_CLIENT_ID || !href.startsWith("/uploads/rules/")) {
-    return href;
-  }
-  const ext = href.split(".").pop()?.toLowerCase() || "";
-  if (!ALLOWED_EXTS.has(ext)) return href;
-  return `https://assets.tina.io/${TINA_CLIENT_ID}/${href.replace(/^\/uploads\//, "")}`;
+  if (!href?.startsWith("/uploads/rules/") || !isDownloadableFile(href)) return href;
+  return toTinaAssetUrl(href);
 };
 
 export const getTypographyComponents = (enableAnchors = false) => ({
@@ -110,7 +105,7 @@ export const getTypographyComponents = (enableAnchors = false) => ({
     );
   },
   img: (props: any) => {
-    const src = props?.src || props?.url || "";
+    const src = tinaImageSrc(props?.src || props?.url || "");
     // Apply basePath to local image URLs to ensure they work correctly with Next.js basePath configuration
     const adjustedSrc = withBasePath(src);
     // Destructure to exclude non-standard properties
@@ -129,8 +124,11 @@ export const getTypographyComponents = (enableAnchors = false) => ({
     if (props.lang === "mermaid") {
       return <MermaidElement value={props.value} />;
     }
+    // The code-block class is what carries the gap below (see .code-block in styles.css).
+    // The rule body's rhythm is bottom-margin only, so every block owes the space under
+    // itself; this wrapper owed none, leaving the next paragraph flush against it (#2899).
     return (
-      <div className="[&_.prism-code]:p-4">
+      <div className="code-block [&_.prism-code]:p-4">
         <Prism lang={props.lang} value={props.value} />
       </div>
     );

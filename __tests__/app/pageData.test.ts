@@ -18,7 +18,10 @@ jest.mock("@/tina/__generated__/client", () => ({
     request: (...args: unknown[]) => request(...args),
   },
 }));
-jest.mock("@/tina/__generated__/types", () => ({ CategoryWithRulesQueryDocument: "query categoryWithRulesQuery" }));
+jest.mock("@/tina/__generated__/types", () => ({
+  CategoryWithRulesQueryDocument: "query categoryWithRulesQuery",
+  TopCategoryWithIndexQueryDocument: "query topCategoryWithIndexQuery",
+}));
 
 import { getCategoryData, getRuleData } from "@/app/[filename]/pageData";
 
@@ -199,12 +202,27 @@ describe("getCategoryData", () => {
     ]);
   });
 
-  it("treats the page as a rule when a top category lists a missing category", async () => {
+  it("still finds a category when its top category also lists a missing category", async () => {
     topCategoryWithIndexQuery.mockRejectedValue(notFound("categories/software-engineering/deleted.mdx"));
+    const partial = topCategories("rules-to-better-email");
+    partial.data.categoryConnection.edges[0].node.index.unshift({ category: null } as any);
+    request.mockImplementation(async ({ query }: { query: string }) =>
+      query.startsWith("query topCategoryWithIndexQuery")
+        ? { ...partial, errors: [{ message: "Unable to find record categories/software-engineering/deleted.mdx" }] }
+        : { data: { category: { title: "Rules to Better Email" } }, errors: null }
+    );
 
-    await expect(getCategoryData("rules-to-better-email")).resolves.toBeNull();
-    expect(topCategoryWithIndexQuery).toHaveBeenCalledTimes(1);
-    expect(request).not.toHaveBeenCalled();
+    const result = await getCategoryData("rules-to-better-email");
+
+    expect(result?.variables).toEqual({ relativePath: "software-engineering/rules-to-better-email.mdx" });
+    expect(request.mock.calls[0][0]).toEqual(expect.objectContaining({ errorPolicy: "all", variables: { first: 50, after: null } }));
+  });
+
+  it("throws when the partial top category lookup has an error other than a missing record", async () => {
+    topCategoryWithIndexQuery.mockRejectedValue(notFound("categories/software-engineering/deleted.mdx"));
+    request.mockResolvedValue({ ...topCategories("rules-to-better-email"), errors: [{ message: 'Cannot query field "x"' }] });
+
+    await expect(getCategoryData("rules-to-better-email")).rejects.toThrow("topCategoryWithIndexQuery failed");
   });
 
   it("throws when the top category lookup stays throttled, so a category page cannot become a fallback", async () => {

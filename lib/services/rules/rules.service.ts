@@ -257,13 +257,14 @@ export async function fetchAllArchivedRules(firstPerPage = 50): Promise<Rule[]> 
   return all;
 }
 
-// Dynamic pages such as Latest Rules and Search render on each request. Without this cache each view waits on
-// TinaCloud, and a throttled request can hold the page for about 15 seconds of retries. A failed fetch throws, so
-// nothing is cached for it. The revalidate webhook clears the tag when the homepage file changes.
+// Latest Rules renders on each request. Without this cache each view waits on TinaCloud, and a throttled request can
+// hold the page for about 15 seconds of retries. A failed fetch throws, so nothing is cached for it. Next applies this
+// revalidate time to every static page that calls it, so it matches Home and Categories (6 hours). The revalidate
+// webhook clears the tag when the homepage file changes, so an edit still shows at once.
 const fetchHomepage = unstable_cache(
   () => withTinaRetry("homepage", (attempt) => client.queries.homepage({ relativePath: "index.json" }, tinaRetryOptions(attempt))),
   ["homepage"],
-  { revalidate: 300, tags: [HOMEPAGE_TAG] }
+  { revalidate: 21600, tags: [HOMEPAGE_TAG] }
 );
 
 export async function fetchQuickLinks(): Promise<QuickLink[]> {

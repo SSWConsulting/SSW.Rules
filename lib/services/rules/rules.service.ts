@@ -10,6 +10,7 @@ import { Rule } from "@/models/Rule";
 import client from "@/tina/__generated__/client";
 import { CategoryRuleCountsQueryDocument } from "@/tina/__generated__/types";
 import { QuickLink } from "@/types/quickLink";
+import { HOMEPAGE_TAG } from "./cacheTags";
 
 type RuleSearchField = "title" | "uri";
 
@@ -256,7 +257,15 @@ export async function fetchAllArchivedRules(firstPerPage = 50): Promise<Rule[]> 
   return all;
 }
 
-const fetchHomepage = () => withTinaRetry("homepage", (attempt) => client.queries.homepage({ relativePath: "index.json" }, tinaRetryOptions(attempt)));
+// Latest Rules renders on each request. Without this cache each view waits on TinaCloud, and a throttled request can
+// hold the page for about 15 seconds of retries. A failed fetch throws, so nothing is cached for it. Next applies this
+// revalidate time to every static page that calls it, so it matches Home and Categories (6 hours). The revalidate
+// webhook clears the tag when the homepage file changes, so an edit still shows at once.
+const fetchHomepage = unstable_cache(
+  () => withTinaRetry("homepage", (attempt) => client.queries.homepage({ relativePath: "index.json" }, tinaRetryOptions(attempt))),
+  ["homepage"],
+  { revalidate: 21600, tags: [HOMEPAGE_TAG] }
+);
 
 export async function fetchQuickLinks(): Promise<QuickLink[]> {
   const res = await fetchHomepage();

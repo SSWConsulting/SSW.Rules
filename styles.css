@@ -402,7 +402,7 @@ mark:is(
   [href*='google.com/map'],
   [href*='youtube.com'], [href*='youtu.be']
 )::before {
-  content: "\F1C1 ";
+  /* No content here: this selector outranks the per-type rules below, so it would replace every icon */
   font-family: FontAwesome;
   @apply inline-block pr-1;
 }

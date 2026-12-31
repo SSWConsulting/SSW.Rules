@@ -1,6 +1,6 @@
 "use client";
 
-import { isExternalLink, isExternalSSWSite } from "@/lib/linkUtils";
+import { getLinkIcon, isExternalLink, isExternalSSWSite } from "@/lib/linkUtils";
 import Link from "next/link";
 import React, { PropsWithChildren } from "react";
 
@@ -28,6 +28,7 @@ export const CustomLink: React.FC<CustomLinkProps> = ({
 }) => {
   const isExternal = isExternalLink(href);
   const isAnSSWBrandedSite = isExternalSSWSite(href) || isTinaSite(href);
+  const linkIcon = getLinkIcon(href);
 
   if (!href) return <>{children}</>;
   return (
@@ -40,6 +41,7 @@ export const CustomLink: React.FC<CustomLinkProps> = ({
           rel={isAnSSWBrandedSite ? "" : "noopener noreferrer nofollow"}
           title={title}
           style={style}
+          data-link-icon={linkIcon}
           {...props}
         >
           {children}
@@ -50,6 +52,7 @@ export const CustomLink: React.FC<CustomLinkProps> = ({
           target={target}
           href={href}
           title={title}
+          data-link-icon={linkIcon}
           {...props}
           style={style}
           prefetch={true}

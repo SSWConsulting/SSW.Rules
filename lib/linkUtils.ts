@@ -56,3 +56,23 @@ export const isExternalLink = (href: string): boolean => {
     (href?.startsWith("https://") && !href.includes("ssw.com.au")) // checking relative path and external domains i.e. /company
   );
 };
+
+/**
+ * Names the brand icon a link should show, based on where the link actually goes.
+ *
+ * styles.css reads this from the `data-link-icon` attribute. A CSS `[href*='tiktok.com']`
+ * selector can't tell the hostname from text later in the URL, so it would also match
+ * `https://example.org/?url=tiktok.com`.
+ *
+ * @param href - The URL to evaluate.
+ * @returns `"tiktok"` for tiktok.com and its subdomains, otherwise `undefined`.
+ */
+export const getLinkIcon = (href?: string): "tiktok" | undefined => {
+  if (!href || !/^(https?:)?\/\//i.test(href)) return undefined;
+  try {
+    const { hostname } = new URL(href, "https://www.ssw.com.au");
+    return hostname === "tiktok.com" || hostname.endsWith(".tiktok.com") ? "tiktok" : undefined;
+  } catch {
+    return undefined;
+  }
+};

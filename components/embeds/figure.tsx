@@ -1,5 +1,6 @@
 import Link from "next/link";
 import React from "react";
+import { getLinkIcon } from "@/lib/linkUtils";
 
 export type FigurePrefix = "none" | "bad" | "ok" | "good";
 
@@ -12,7 +13,7 @@ function renderFigureText(text: string): React.ReactNode {
     if (url.startsWith("/")) {
       return <Link key={index} href={url} className="underline">{label}</Link>;
     }
-    return <a key={index} href={url} className="underline" target="_blank" rel="noopener noreferrer">{label}</a>;
+    return <a key={index} href={url} className="underline" target="_blank" rel="noopener noreferrer" data-link-icon={getLinkIcon(url)}>{label}</a>;
   });
 }
 

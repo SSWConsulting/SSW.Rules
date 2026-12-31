@@ -37,6 +37,17 @@ describe("CustomLink", () => {
     });
   });
 
+  describe("when href is a TikTok link", () => {
+    it.each(["https://www.tiktok.com/@ssw_tv", "https://vm.tiktok.com/abc123/", "http://www.tiktok.com"])("marks %s for the TikTok icon", (href) => {
+      render(<CustomLink href={href}>click me</CustomLink>);
+      expect(screen.getByRole("link")).toHaveAttribute("data-link-icon", "tiktok");
+    });
+    it("does not mark a link that only mentions tiktok.com", () => {
+      render(<CustomLink href="https://example.org/?url=tiktok.com">click me</CustomLink>);
+      expect(screen.getByRole("link")).not.toHaveAttribute("data-link-icon");
+    });
+  });
+
   describe("when href is same domain", () => {
     it("does not prefetch for external SSW-branded sites", () => {
       render(<CustomLink href="https://ssw.com.au/people">click me</CustomLink>);

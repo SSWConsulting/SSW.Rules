@@ -382,7 +382,7 @@ mark:is(
   }
 }
 
-.rule-content a[href*="//"]:not([href*="ssw.com.au"], [href*="assets.tina.io"], [href*="youtube.com"], [href*="google.com/map"], .info-btn-container, .tooltip-button, .not-external):after {
+.rule-content a[href*="//"]:not([href*="ssw.com.au"], [href*="assets.tina.io"], [href*="youtube.com"], [data-link-icon="tiktok"], [href*="google.com/map"], .info-btn-container, .tooltip-button, .not-external):after {
   content: "\f08b ";
   font-family: FontAwesome;
   @apply inline-block pl-1 opacity-50;
@@ -400,7 +400,8 @@ mark:is(
   [href$='.zip'],
   [href*='mailto:'],
   [href*='google.com/map'],
-  [href*='youtube.com'], [href*='youtu.be']
+  [href*='youtube.com'], [href*='youtu.be'],
+  [data-link-icon='tiktok']
 )::before {
   /* No content here: this selector outranks the per-type rules below, so it would replace every icon */
   font-family: FontAwesome;
@@ -410,6 +411,15 @@ mark:is(
 .rule-content a[href*='youtube.com']:before, .rule-content a[href*='youtu.be']:before {
   content: "\F167 ";
   color: #FF0000;
+}
+
+/* TikTok's own brand mark is black on a light background, so no brand colour here.
+   The glyph comes from Font Awesome 7 Brands, which @import's all.min.css aliases
+   into the FontAwesome family the rules above use. getLinkIcon in lib/linkUtils.ts sets
+   the attribute from the link's hostname, so it covers vm./vt. short links too. */
+.rule-content a[data-link-icon='tiktok']:before {
+  content: "\E07B ";
+  color: #000000;
 }
 
 a[href$='.pdf']:before {

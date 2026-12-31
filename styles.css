@@ -396,13 +396,13 @@ mark:is(
   [href$='.pptx'],
   [href$='.txt'],
   [href$='.mov'], [href$='.avi'], [href$='.mpg'], [href$='.mp4'],
-  [href$='.ics'], [href$='.vsc'],
+  [href$='.ics'], [href$='.vcs'],
   [href$='.zip'],
   [href*='mailto:'],
   [href*='google.com/map'],
   [href*='youtube.com'], [href*='youtu.be']
 )::before {
-  content: "\F1C1 ";
+  /* No content here: this selector outranks the per-type rules below, so it would replace every icon */
   font-family: FontAwesome;
   @apply inline-block pr-1;
 }
@@ -447,14 +447,14 @@ a[href$='.mov']:before, a[href$='.avi']:before, a[href$='.mpg']:before, a[href$=
   color:#797979;
 }
 
-a[href$='.ics']:before, a[href$='.vsc']:before  {
+a[href$='.ics']:before, a[href$='.vcs']:before  {
   content: "\F133 ";
   color: #0072C6;
 }
 
 a[href$='.zip']:before {
   content: "\F1C6 ";
-  color: #f4cd49;
+  color: #B77900;
 }
 
 a[href*='mailto:']:before {
